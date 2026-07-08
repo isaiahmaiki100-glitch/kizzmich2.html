@@ -187,16 +187,35 @@ const lightboxNext = document.querySelector('.lightbox-next');
 const lightboxPrev = document.querySelector('.lightbox-prev');
 let activeIndex = 0;
 
+function encodeAssetPath(path) {
+  return encodeURI(path);
+}
+
+function buildSrcset(srcset) {
+  return srcset
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const [url, ...descriptor] = part.split(/\s+/);
+      return `${encodeAssetPath(url)}${descriptor.length ? ` ${descriptor.join(' ')}` : ''}`;
+    })
+    .join(', ');
+}
+
 function createGallery() {
   if (!galleryGrid) return;
   galleryGrid.innerHTML = galleryItems
     .map((item, index) => {
+      const safeAlt = item.alt.replace(/"/g, '&quot;');
+      const loadingMode = index < 6 ? 'eager' : 'lazy';
+
       if (item.srcset) {
         return `
           <figure class="gallery-item" tabindex="0" data-index="${index}">
             <picture>
-              <source srcset="${item.srcset}" sizes="(max-width: 760px) 100vw, 32vw" />
-              <img src="${item.src}" alt="${item.alt}" loading="lazy" />
+              <source srcset="${buildSrcset(item.srcset)}" sizes="(max-width: 760px) 100vw, 32vw" />
+              <img src="${encodeAssetPath(item.src)}" alt="${safeAlt}" loading="${loadingMode}" decoding="async" />
             </picture>
           </figure>
         `;
@@ -204,11 +223,35 @@ function createGallery() {
 
       return `
         <figure class="gallery-item" tabindex="0" data-index="${index}">
-          <img src="${item.src}" alt="${item.alt}" loading="lazy" />
+          <img src="${encodeAssetPath(item.src)}" alt="${safeAlt}" loading="${loadingMode}" decoding="async" />
         </figure>
       `;
     })
     .join('');
+
+  const galleryImages = galleryGrid.querySelectorAll('.gallery-item img');
+  galleryImages.forEach((img) => {
+    const figure = img.closest('.gallery-item');
+
+    if (img.complete && img.naturalWidth > 0) {
+      figure?.classList.add('is-loaded');
+      return;
+    }
+
+    img.addEventListener('load', () => {
+      figure?.classList.add('is-loaded');
+    }, { once: true });
+
+    img.addEventListener('error', () => {
+      figure?.classList.add('is-loaded');
+      if (img.getAttribute('src') !== 'images/gallery-1.jpg') {
+        img.setAttribute('src', 'images/gallery-1.jpg');
+      }
+    }, { once: true });
+  });
+
+  const gallerySection = document.querySelector('.gallery.reveal');
+  gallerySection?.classList.add('visible');
 }
 
 function openLightbox(index) {
